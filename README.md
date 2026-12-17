@@ -46,9 +46,6 @@ artifacts/chrono-shift/src/game/
 - **Time powers**: Time Slow (E), Time Rewind (R)
 - **Ghost Replay**: See your previous run as a ghost
 
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
 
 ## Gotchas
 
