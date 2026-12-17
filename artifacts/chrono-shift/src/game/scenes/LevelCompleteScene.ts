@@ -20,7 +20,10 @@ export class LevelCompleteScene extends Phaser.Scene {
     super("LevelCompleteScene");
   }
 
+  private leaving = false;
+
   create(data: LevelCompleteData) {
+    this.leaving = false;
     const W = this.scale.width;
     const H = this.scale.height;
     const level = data?.level ?? 1;
@@ -122,6 +125,8 @@ export class LevelCompleteScene extends Phaser.Scene {
       isLastLevel ? "▶  BOSS BATTLE!" : `▶  LEVEL ${level + 1}`,
       isLastLevel ? "#ff8800" : "#00ff88",
       () => {
+        if (this.leaving) return;
+        this.leaving = true;
         this.cameras.main.fadeOut(300, 0, 0, 0);
         this.time.delayedCall(300, () => {
           this.scene.start(data?.nextScene ?? "Level2Scene", {
@@ -134,6 +139,8 @@ export class LevelCompleteScene extends Phaser.Scene {
     );
 
     this.createButton(W / 2, btnY + 60, "⌂  MAIN MENU", "#aaaaff", () => {
+      if (this.leaving) return;
+      this.leaving = true;
       this.cameras.main.fadeOut(300, 0, 0, 0);
       this.time.delayedCall(300, () => this.scene.start("MenuScene"));
     });
@@ -156,9 +163,11 @@ export class LevelCompleteScene extends Phaser.Scene {
       repeat: 9,
       callback: () => {
         countdown--;
+        if (this.leaving) return; // a button was already pressed
         if (countdown > 0) {
           countdownText.setText(`Auto-continuing in ${countdown}...`);
         } else {
+          this.leaving = true;
           this.cameras.main.fadeOut(300, 0, 0, 0);
           this.time.delayedCall(300, () => {
             this.scene.start(data?.nextScene ?? "Level2Scene", {

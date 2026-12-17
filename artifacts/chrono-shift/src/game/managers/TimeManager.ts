@@ -59,8 +59,9 @@ export class TimeManager {
 
   update(_delta: number) {
     // Update cooldown displays
-    if (!this.slowReady && this.slowTimer) {
-      this.slowCooldownRemaining = this.slowTimer.getRemaining();
+    // Cooldown runs on its own timer once the slow-down has ended.
+    if (!this.slowReady && !this.slowActive && this.slowCooldownTimer) {
+      this.slowCooldownRemaining = this.slowCooldownTimer.getRemaining();
     }
     if (this.slowActive && this.slowTimer) {
       this.slowTimeRemaining = this.slowTimer.getRemaining();

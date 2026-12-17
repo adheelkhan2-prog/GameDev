@@ -66,6 +66,7 @@ export class CutsceneScene extends Phaser.Scene {
   private hintText!: Phaser.GameObjects.Text;
   private activeTimers: Phaser.Time.TimerEvent[] = [];
   private inputLocked = false;
+  private exiting = false;
 
   constructor() {
     super("CutsceneScene");
@@ -73,6 +74,7 @@ export class CutsceneScene extends Phaser.Scene {
 
   create() {
     this.panelIndex = 0;
+    this.exiting = false;
     this.inputLocked = true;
     this.showPanel(0, false);
     this.cameras.main.fadeIn(500, 0, 0, 0);
@@ -111,6 +113,9 @@ export class CutsceneScene extends Phaser.Scene {
   }
 
   private exitToMenu() {
+    if (this.exiting) return; // ESC/click pressed twice
+    this.exiting = true;
+    this.inputLocked = true;
     markCutscenePlayed();
     this.cameras.main.fadeOut(350, 0, 0, 0);
     this.time.delayedCall(370, () => this.scene.start("MenuScene"));

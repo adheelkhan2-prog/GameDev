@@ -6,6 +6,7 @@ interface GameOverData {
   crystals?: number;
   timeMs?: number;
   retryScene?: string;
+  retryData?: { score?: number; cumulativeTimeMs?: number; difficulty?: string };
 }
 
 export class GameOverScene extends Phaser.Scene {
@@ -13,7 +14,10 @@ export class GameOverScene extends Phaser.Scene {
     super("GameOverScene");
   }
 
+  private leaving = false;
+
   create(data: GameOverData) {
+    this.leaving = false;
     const W = this.scale.width;
     const H = this.scale.height;
 
@@ -89,14 +93,18 @@ export class GameOverScene extends Phaser.Scene {
 
     // Buttons
     this.createButton(W / 2, H / 2 + 150, "↺  TRY AGAIN", "#ff6655", () => {
+      if (this.leaving) return;
+      this.leaving = true;
       this.cameras.main.fadeOut(300, 0, 0, 0);
       this.time.delayedCall(300, () => {
         const retryScene = data?.retryScene ?? `Level${data?.level ?? 1}Scene`;
-        this.scene.start(retryScene);
+        this.scene.start(retryScene, data?.retryData);
       });
     });
 
     this.createButton(W / 2, H / 2 + 220, "⌂  MAIN MENU", "#aaaaff", () => {
+      if (this.leaving) return;
+      this.leaving = true;
       this.cameras.main.fadeOut(300, 0, 0, 0);
       this.time.delayedCall(300, () => this.scene.start("MenuScene"));
     });

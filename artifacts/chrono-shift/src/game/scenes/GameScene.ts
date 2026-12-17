@@ -92,7 +92,11 @@ export abstract class GameScene extends Phaser.Scene {
   protected levelComplete = false;
   protected gameOver = false;
   protected paused = false;
+  /** Set once the player chose Restart / Main Menu, so it only runs once. */
+  private leaving = false;
   protected cumulativeTimeMs = 0;
+  /** Score carried over from earlier levels (the score when this level began). */
+  protected startScore = 0;
 
   protected requiresBossDefeat = false;
   protected bossDefeated = false;
@@ -133,6 +137,7 @@ export abstract class GameScene extends Phaser.Scene {
 
   init(data: { score?: number; cumulativeTimeMs?: number; difficulty?: string }) {
     this.cumulativeTimeMs = data?.cumulativeTimeMs ?? 0;
+    this.startScore = Math.max(0, data?.score ?? 0);
     const raw = (data?.difficulty ?? getSettings().difficulty) as string;
     this.difficultyKey = (DIFFICULTY[raw as DifficultyKey] ? raw : "normal") as DifficultyKey;
   }
@@ -140,6 +145,8 @@ export abstract class GameScene extends Phaser.Scene {
   create() {
     this.levelComplete = false;
     this.gameOver = false;
+    this.paused = false;
+    this.leaving = false;
     this.crystalsCollected = 0;
     this.enemyList = [];
     this.collectibles = [];
@@ -171,6 +178,7 @@ export abstract class GameScene extends Phaser.Scene {
       diff.playerHealth,
       levelAbilities
     );
+    this.player.score = this.startScore;
     this.player.onDamage = () => this.uiManager?.flashDamage();
     this.player.onDeath = () => this.handleGameOver();
 
@@ -219,11 +227,13 @@ export abstract class GameScene extends Phaser.Scene {
     }
     this.uiManager.setMinimapVisible(s.showMinimap);
 
-    if (this.levelNumber === 1) {
-      soundManager.startAmbientMusic();
-    }
+    // Every level has the ambient track (BossScene switches it off for its own mood).
+    soundManager.startAmbientMusic();
 
     this.cameras.main.fadeIn(300, 0, 0, 0);
+
+    // Phaser never calls a scene's shutdown() method by itself.
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
   }
 
   private createBackground() {
@@ -824,6 +834,10 @@ export abstract class GameScene extends Phaser.Scene {
     const cx = W / 2;
     const cy = H / 2;
 
+    // A restarted scene reuses this object: forget the previous run's
+    // (already destroyed) menu objects before building new ones.
+    this.pauseObjects = [];
+
     const track = <T extends Phaser.GameObjects.GameObject>(obj: T): T => {
       (obj as unknown as { setScrollFactor: (n: number) => void }).setScrollFactor(0);
       (obj as unknown as { setDepth: (n: number) => void }).setDepth(200);
@@ -948,50 +962,50 @@ export abstract class GameScene extends Phaser.Scene {
   }
 
   private togglePause() {
-    if (this.gameOver || this.levelComplete) return;
+    if (this.gameOver || this.levelComplete || this.leaving) return;
 
     if (!this.paused) {
       this.paused = true;
       this.physics.pause();
+      // Freezes every tween and timer in the level. The menu is therefore
+      // shown instantly: a fade-in tween added now would be frozen too,
+      // leaving an invisible menu over a frozen game.
       this.tweens.pauseAll();
+      this.time.paused = true;
+      this.anims.pauseAll();
       this.uiManager?.pauseTimer();
       const score = this.player?.score ?? 0;
       const diffLabel = this.difficultyKey.toUpperCase();
       this.pauseInfoText.setText(
         `LEVEL ${this.levelNumber}  •  SCORE: ${score}  •  ${diffLabel}`
       );
+      this.setPauseAlpha(1);
       this.setPauseVisible(true);
-      this.setPauseAlpha(0);
-      this.tweens.add({
-        targets: { v: 0 },
-        v: 1,
-        duration: 150,
-        onUpdate: (tween) => this.setPauseAlpha(tween.getValue() ?? 0),
-      });
       soundManager.pauseOpen();
     } else {
-      this.tweens.resumeAll();
-      this.tweens.add({
-        targets: { v: 1 },
-        v: 0,
-        duration: 120,
-        onUpdate: (tween) => this.setPauseAlpha(tween.getValue() ?? 0),
-        onComplete: () => {
-          this.setPauseVisible(false);
-          this.uiManager?.resumeTimer();
-          this.physics.resume();
-          this.paused = false;
-          soundManager.pauseClose();
-        },
-      });
+      this.setPauseVisible(false);
+      this.resumeWorld();
+      soundManager.pauseClose();
     }
   }
 
-  private restartLevel() {
+  /** Undo everything togglePause() froze. Safe to call when not paused. */
+  private resumeWorld() {
     this.paused = false;
+    this.tweens.resumeAll();
+    this.time.paused = false;
+    this.anims.resumeAll();
     this.uiManager?.resumeTimer();
     this.physics.resume();
-    this.tweens.resumeAll();
+  }
+
+  private restartLevel() {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.setPauseVisible(false);
+    this.resumeWorld();
+    this.physics.pause();
+    this.paused = true;
     this.ghostReplayManager?.destroy();
     this.ghostReplayManager = null;
     soundManager.stopAmbientMusic();
@@ -1000,10 +1014,13 @@ export abstract class GameScene extends Phaser.Scene {
   }
 
   private goToMenu() {
-    this.paused = false;
-    this.uiManager?.resumeTimer();
-    this.physics.resume();
-    this.tweens.resumeAll();
+    if (this.leaving) return;
+    this.leaving = true;
+    this.setPauseVisible(false);
+    this.resumeWorld();
+    // Stop the level running behind the fade-out (enemies, damage, timers).
+    this.physics.pause();
+    this.paused = true;
     this.ghostReplayManager?.destroy();
     this.ghostReplayManager = null;
     soundManager.stopAmbientMusic();
@@ -1105,6 +1122,12 @@ export abstract class GameScene extends Phaser.Scene {
         crystals: this.crystalsCollected,
         timeMs: this.uiManager?.getElapsedTime() ?? 0,
         retryScene: this.scene.key,
+        // Try Again restarts this level with the score/time you entered it with.
+        retryData: {
+          score: this.startScore,
+          cumulativeTimeMs: this.cumulativeTimeMs,
+          difficulty: this.difficultyKey,
+        },
       });
     });
   }

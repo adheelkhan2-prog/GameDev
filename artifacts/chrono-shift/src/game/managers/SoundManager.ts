@@ -10,6 +10,7 @@ class SoundManager {
   private ambientOscillators: OscillatorNode[] = [];
   private ambientGains: GainNode[] = [];
   private ambientTimer: ReturnType<typeof setInterval> | null = null;
+  private ambientGen = 0;
   private ambientRunning = false;
 
   private getCtx(): AudioContext | null {
@@ -336,6 +337,9 @@ class SoundManager {
     const ctx = this.getCtx();
     if (!ctx || !this.master || this.ambientRunning) return;
     this.ambientRunning = true;
+    // Each start gets its own id so an old accent loop can't keep running
+    // alongside a new one after a quick stop/start (e.g. restarting a level).
+    const gen = ++this.ambientGen;
 
     // Pad drone — two detuned oscillators
     const makeAmbientOsc = (freq: number, type: OscillatorType, gainVal: number) => {
@@ -372,7 +376,8 @@ class SoundManager {
     const accentNotes = [165, 220, 275, 330, 247, 185];
     let noteIdx = 0;
     const playAccent = () => {
-      if (!this.ambientRunning || !this._enabled) return;
+      if (!this.ambientRunning || gen !== this.ambientGen) return;
+      if (!this._enabled) { setTimeout(playAccent, 3000); return; }
       const t = ctx.currentTime;
       const freq = accentNotes[noteIdx % accentNotes.length];
       this.osc("sine", freq, t, 1.8, 0.06, 0.1, 1.4);

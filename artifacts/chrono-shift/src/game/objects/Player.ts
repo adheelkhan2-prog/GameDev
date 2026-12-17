@@ -113,6 +113,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.keyF = scene.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.F);
 
     scene.input.keyboard!.on("keydown-E", () => {
+      // Ignore while the game is paused or the player is dead.
+      if (!this.active || (scene as Phaser.Scene & { paused?: boolean }).paused) return;
       this.timeManager.activateTimeSlow();
     });
   }
@@ -299,7 +301,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.dashTimer?.destroy();
     this.dashTimer = this.scene.time.delayedCall(DASH_DURATION, () => {
       this.dashActive = false;
-      this.invincible = false;
+      // Keep the post-hit protection if the player dashed while still blinking.
+      const hitProtection = this.invincibleTimer && !this.invincibleTimer.hasDispatched;
+      if (!hitProtection) this.invincible = false;
     });
   }
 
